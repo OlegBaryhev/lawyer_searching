@@ -1,16 +1,19 @@
 import { cloneDeep, debounce } from 'lodash';
-import { getFilters, getLawyers } from '@/api/lawyers';
+import { getAiOpinion, getFilters, getLawyers } from '@/api/lawyers';
+import { DEFAULT_BEST_WEIGHTS } from '@/utils/best';
 import { createDefaultFilters, createEmptyFilters } from '@/utils/filters';
 import {
   filtersFromParams,
-  hasUrlState,
+  hasFilterParams,
   paramsFromState,
   readSearchParams,
   sortFromParams,
   writeSearchParams,
 } from '@/utils/url';
 import type {
+  AiLawyerInput,
   AppliedFilters,
+  BestWeights,
   ColumnField,
   FilterField,
   Lawyer,
@@ -18,6 +21,22 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from '@/types/lawyer';
+
+const toAiLawyer = (lawyer: Lawyer): AiLawyerInput => ({
+  id: lawyer.id,
+  fullName: lawyer.fullName,
+  rating: lawyer.rating,
+  reviewsCount: lawyer.reviewsCount,
+  experienceYears: lawyer.experienceYears,
+  courtCases: lawyer.courtCases,
+  casePrice: lawyer.casePrice,
+  consultationPrice: lawyer.consultationPrice,
+  specialization: lawyer.specialization,
+  achievements: lawyer.achievements,
+  city: lawyer.city,
+  remoteAvailable: lawyer.remoteAvailable,
+  notes: lawyer.notes,
+});
 
 export const useLawyers = () => {
   const lawyers = shallowRef<Lawyer[]>([]);
@@ -30,12 +49,19 @@ export const useLawyers = () => {
   const sortOrder = ref<SortOrder>('desc');
   const sortTouched = ref(false);
   const bestIds = ref<string[]>([]);
+  const candidateIds = ref<string[]>([]);
+  const bestOnly = ref(false);
+  const neuralWeight = ref(0);
+  const neuralScores = ref<Record<string, number>>({});
+  const neuralStatus = ref('');
+  const weights = ref<BestWeights>({ ...DEFAULT_BEST_WEIGHTS });
   const loading = ref(false);
   const processing = ref(false);
   const urlReady = ref(false);
   const error = ref('');
   const selectedIds = ref<string[]>([]);
   const detailedLawyer = ref<Lawyer | null>(null);
+  let neuralKey = '';
 
   const worker = new Worker(new URL('../workers/lawyers.worker.ts', import.meta.url), { type: 'module' });
 
@@ -48,17 +74,60 @@ export const useLawyers = () => {
       sortOrder: sortOrder.value,
       filters: appliedFilters.value,
       filterFields: filterFields.value,
-      preferRelevance: Boolean(search.value.trim()),
+      preferRelevance: Boolean(search.value.trim()) && !bestOnly.value,
+      bestOnly: bestOnly.value,
+      weights: weights.value,
+      neuralWeight: neuralWeight.value,
+      neuralScores: neuralScores.value,
     };
     worker.postMessage(cloneDeep(payload));
   };
 
   const runWorkerDebounced = debounce(runWorker, 120);
 
+  const requestNeuralOpinion = async (): Promise<void> => {
+    if (neuralWeight.value <= 0 || !candidateIds.value.length) {
+      neuralScores.value = {};
+      neuralStatus.value = '';
+      neuralKey = '';
+      return;
+    }
+    const nextKey = [
+      candidateIds.value.join(','),
+      search.value.trim(),
+      JSON.stringify(weights.value),
+    ].join('|');
+    if (nextKey === neuralKey && Object.keys(neuralScores.value).length) {
+      return;
+    }
+    neuralStatus.value = 'Нейросеть оценивает кандидатов...';
+    try {
+      const selected = lawyers.value.filter((lawyer) => candidateIds.value.includes(lawyer.id)).map(toAiLawyer);
+      const response = await getAiOpinion(selected, weights.value, search.value.trim());
+      neuralScores.value = response.scores.reduce<Record<string, number>>((acc, item) => {
+        acc[item.id] = item.score;
+        return acc;
+      }, {});
+      neuralKey = nextKey;
+      neuralStatus.value = '';
+      runWorker();
+    } catch {
+      neuralStatus.value = 'Мнение нейросети временно недоступно';
+    }
+  };
+
+  const requestNeuralOpinionDebounced = debounce(() => {
+    requestNeuralOpinion();
+  }, 600);
+
   worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
     visibleLawyers.value = event.data.items;
     bestIds.value = event.data.bestIds;
+    candidateIds.value = event.data.candidateIds;
     processing.value = false;
+    if (neuralWeight.value > 0) {
+      requestNeuralOpinionDebounced();
+    }
   };
 
   worker.onerror = () => {
@@ -92,7 +161,9 @@ export const useLawyers = () => {
     sortKey.value = sorting.sortKey;
     sortOrder.value = sorting.sortOrder;
     sortTouched.value = !params.get('search') && Boolean(params.get('sort') || params.get('order'));
-    if (!hasUrlState(params)) {
+    bestOnly.value = params.get('best') === '1';
+    neuralWeight.value = Math.min(100, Math.max(0, Number(params.get('neural') ?? 0) || 0));
+    if (!hasFilterParams(params) && params.get('cityMode') !== 'include') {
       appliedFilters.value = createDefaultFilters(filterFields.value);
       return;
     }
@@ -112,6 +183,8 @@ export const useLawyers = () => {
       filterFields.value,
       sortKey.value,
       sortOrder.value,
+      bestOnly.value,
+      neuralWeight.value,
     ));
   };
 
@@ -150,11 +223,20 @@ export const useLawyers = () => {
     }
   });
 
-  watch([search, appliedFilters, sortKey, sortOrder, sortTouched], () => {
+  watch([search, appliedFilters, sortKey, sortOrder, sortTouched, bestOnly, weights], () => {
     runWorkerDebounced();
   }, { deep: true });
 
-  watch([search, appliedFilters, sortKey, sortOrder], () => {
+  watch(neuralWeight, (value) => {
+    if (value <= 0) {
+      neuralScores.value = {};
+      neuralStatus.value = '';
+      neuralKey = '';
+    }
+    runWorkerDebounced();
+  });
+
+  watch([search, appliedFilters, sortKey, sortOrder, bestOnly, neuralWeight], () => {
     syncUrl();
   }, { deep: true });
 
@@ -173,6 +255,7 @@ export const useLawyers = () => {
   onBeforeUnmount(() => {
     window.removeEventListener('popstate', onPopState);
     runWorkerDebounced.cancel();
+    requestNeuralOpinionDebounced.cancel();
     worker.terminate();
   });
 
@@ -186,6 +269,10 @@ export const useLawyers = () => {
     sortKey,
     sortOrder,
     bestIds,
+    bestOnly,
+    neuralWeight,
+    neuralStatus,
+    weights,
     loading,
     processing,
     error,

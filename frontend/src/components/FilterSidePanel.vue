@@ -209,7 +209,6 @@ interface FilterChip {
   fieldId: string;
   text: string;
   value: string;
-  option?: string;
 }
 
 const props = defineProps<{
@@ -254,13 +253,12 @@ const chips = computed<FilterChip[]>(() => props.fields.flatMap((field) => {
   }
   const prefix = value.mode === 'exclude' ? 'Исключить · ' : '';
   if (field.type === 'multiselect' && isMultiselectFilter(value)) {
-    return value.values.map((option) => ({
-      id: `${field.id}:${option}`,
+    return [{
+      id: field.id,
       fieldId: field.id,
       text: `${prefix}${field.label}`,
-      value: option,
-      option,
-    }));
+      value: value.values.length > 3 ? String(value.values.length) : value.values.join(', '),
+    }];
   }
   if (field.type === 'range' && isRangeFilter(value)) {
     const parts = [
@@ -376,12 +374,8 @@ const deleteChip = (chip: FilterChip): void => {
   if (!field) {
     return;
   }
-  if (field.type === 'multiselect' && chip.option) {
-    const current = multiselectFilter(field.id);
-    patch(field.id, {
-      ...current,
-      values: current.values.filter((item) => item !== chip.option),
-    });
+  if (field.type === 'multiselect') {
+    patch(field.id, { values: [], mode: 'include' });
     return;
   }
   if (field.type === 'range') {

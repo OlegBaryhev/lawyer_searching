@@ -32,8 +32,6 @@ export const writeSearchParams = (params: URLSearchParams): void => {
   window.history.replaceState(null, '', next);
 };
 
-export const hasUrlState = (params: URLSearchParams): boolean => [...params.keys()].length > 0;
-
 export const filtersFromParams = (fields: FilterField[], params: URLSearchParams): AppliedFilters => fields.reduce<AppliedFilters>((acc, field) => {
   const mode = parseMode(params, field.id);
   if (field.type === 'range') {
@@ -64,6 +62,8 @@ export const paramsFromState = (
   fields: FilterField[],
   sortKey: string,
   sortOrder: SortOrder,
+  bestOnly: boolean,
+  neuralWeight: number,
 ): URLSearchParams => {
   const params = new URLSearchParams();
   if (search.trim()) {
@@ -73,6 +73,12 @@ export const paramsFromState = (
     params.set('sort', sortKey);
   }
   params.set('order', sortOrder);
+  if (bestOnly) {
+    params.set('best', '1');
+  }
+  if (neuralWeight > 0) {
+    params.set('neural', String(neuralWeight));
+  }
   fields.forEach((field) => {
     const value = filters[field.id];
     if (field.type === 'range' && isRangeFilter(value)) {
@@ -105,11 +111,16 @@ export const paramsFromState = (
       }
     }
   });
-  if (![...params.keys()].some((key) => key !== 'sort' && key !== 'order')) {
+  if (![...params.keys()].some((key) => !['sort', 'order', 'best', 'neural'].includes(key))) {
     params.set('cityMode', 'include');
   }
   return params;
 };
+
+export const hasFilterParams = (params: URLSearchParams): boolean => [...params.keys()].some((key) => (
+  !['sort', 'order', 'search', 'best', 'neural', 'cityMode'].includes(key)
+  && !key.endsWith('Mode')
+));
 
 export const sortFromParams = (params: URLSearchParams): { sortKey: string; sortOrder: SortOrder } => ({
   sortKey: params.get('sort') || 'rating',

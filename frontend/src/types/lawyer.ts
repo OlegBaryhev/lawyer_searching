@@ -90,6 +90,43 @@ export type AppliedFilterValue = MultiselectFilter | RangeFilter | BooleanFilter
 
 export type AppliedFilters = Record<string, AppliedFilterValue>;
 
+export interface BestWeights {
+  rating: number;
+  reviewsCount: number;
+  experienceYears: number;
+  courtCases: number;
+  casePrice: number;
+  consultationPrice: number;
+  remoteAvailable: number;
+}
+
+export interface AiLawyerInput {
+  id: string;
+  fullName: string;
+  rating: number;
+  reviewsCount: number;
+  experienceYears: number | null;
+  courtCases: number | null;
+  casePrice: number;
+  consultationPrice: number;
+  specialization: string[];
+  achievements: string;
+  city: string;
+  remoteAvailable: boolean;
+  notes: string;
+}
+
+export interface AiScore {
+  id: string;
+  score: number;
+  reason: string;
+}
+
+export interface AiOpinionResponse {
+  scores: AiScore[];
+  model: string;
+}
+
 export interface WorkerRequest {
   lawyers: Lawyer[];
   search: string;
@@ -98,9 +135,14 @@ export interface WorkerRequest {
   filters: AppliedFilters;
   filterFields: FilterField[];
   preferRelevance: boolean;
+  bestOnly: boolean;
+  weights: BestWeights;
+  neuralWeight: number;
+  neuralScores: Record<string, number>;
 }
 
 export interface WorkerResponse {
   items: Lawyer[];
   bestIds: string[];
+  candidateIds: string[];
 }

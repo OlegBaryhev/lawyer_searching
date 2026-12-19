@@ -5,17 +5,22 @@
   >
     <AppHeader
       v-model:search="search"
+      v-model:best-only="bestOnly"
+      v-model:neural-weight="neuralWeight"
       :total="lawyers.length"
       :visible="visibleLawyers.length"
       :filters-open="filtersOpen"
       :sort-open="sortOpen"
+      :settings-open="settingsOpen"
       :active-filter-count="activeFilterCount"
       :export-disabled="!visibleLawyers.length"
       :sort-order="sortOrder"
       @toggle-filters="toggleFilters"
       @toggle-sort="toggleSortPanel"
+      @toggle-settings="toggleSettings"
       @close-filters="filtersOpen = false"
       @close-sort="sortOpen = false"
+      @close-settings="settingsOpen = false"
       @export="exportCurrent"
     >
       <template #filters="{ panelStyle }">
@@ -38,6 +43,13 @@
           @update:sort-order="onSortOrder"
         />
       </template>
+      <template #settings="{ panelStyle }">
+        <BestSettingsPanel
+          v-if="settingsOpen"
+          v-model="weights"
+          :panel-style="panelStyle"
+        />
+      </template>
     </AppHeader>
 
     <p
@@ -53,10 +65,16 @@
       Загрузка каталога...
     </p>
     <p
-      v-else-if="search && bestIds.length"
+      v-else-if="neuralStatus"
+      class="status"
+    >
+      {{ neuralStatus }}
+    </p>
+    <p
+      v-else-if="bestIds.length"
       class="best-hint"
     >
-      Лучшие совпадения подсвечены среди отфильтрованных результатов
+      {{ bestOnly ? 'Показаны три лучших кандидата по выбранным параметрам' : 'Лучшие варианты подсвечены среди текущих результатов' }}
     </p>
 
     <main>
@@ -99,6 +117,10 @@ const {
   sortKey,
   sortOrder,
   bestIds,
+  bestOnly,
+  neuralWeight,
+  neuralStatus,
+  weights,
   loading,
   error,
   selectedIds,
@@ -112,12 +134,18 @@ const {
 
 const filtersOpen = ref(false);
 const sortOpen = ref(false);
+const settingsOpen = ref(false);
 
 const activeFilterCount = computed(() => filterFields.value.filter((field) => isFilterActive(field, appliedFilters.value[field.id])).length);
 
-const openLawyer = (lawyer: Lawyer): void => {
+const closePanels = (): void => {
   filtersOpen.value = false;
   sortOpen.value = false;
+  settingsOpen.value = false;
+};
+
+const openLawyer = (lawyer: Lawyer): void => {
+  closePanels();
   detailedLawyer.value = lawyer;
 };
 
@@ -125,6 +153,7 @@ const toggleFilters = (): void => {
   filtersOpen.value = !filtersOpen.value;
   if (filtersOpen.value) {
     sortOpen.value = false;
+    settingsOpen.value = false;
     detailedLawyer.value = null;
   }
 };
@@ -133,6 +162,16 @@ const toggleSortPanel = (): void => {
   sortOpen.value = !sortOpen.value;
   if (sortOpen.value) {
     filtersOpen.value = false;
+    settingsOpen.value = false;
+    detailedLawyer.value = null;
+  }
+};
+
+const toggleSettings = (): void => {
+  settingsOpen.value = !settingsOpen.value;
+  if (settingsOpen.value) {
+    filtersOpen.value = false;
+    sortOpen.value = false;
     detailedLawyer.value = null;
   }
 };
