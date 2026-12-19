@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Query
+import json
 
+from fastapi import APIRouter, HTTPException, Query
+
+from app.ai_opinion import request_ai_opinion
 from app.lawyer_service import build_filters, filter_lawyers, get_lawyers
-from app.schemas import FiltersResponse, LawyerQuery, LawyersResponse
+from app.schemas import AiOpinionRequest, AiOpinionResponse, FiltersResponse, LawyerQuery, LawyersResponse
 
 
 router = APIRouter()
@@ -51,3 +54,13 @@ def list_lawyers(
 @router.get("/filters", response_model=FiltersResponse)
 def list_filters() -> FiltersResponse:
     return build_filters(get_lawyers())
+
+
+@router.post("/ai/opinion", response_model=AiOpinionResponse)
+def ai_opinion(payload: AiOpinionRequest) -> AiOpinionResponse:
+    if not payload.lawyers:
+        raise HTTPException(status_code=400, detail="Lawyers are required")
+    try:
+        return request_ai_opinion(payload)
+    except (RuntimeError, ValueError, json.JSONDecodeError) as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error

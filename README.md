@@ -41,3 +41,4 @@ docker compose up --build
 
 - `GET /lawyers` — список с параметрами `search`, `sort`, `order` и фильтрами
 - `GET /filters` — метаданные фильтров и колонок таблицы
+- `POST /ai/opinion` — мнение нейросети по кандидатам для ползунка «Нейросеть». Сначала вызывается OVHcloud AI Endpoints, при недоступности — запасные бесплатные OpenAI-совместимые API

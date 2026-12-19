@@ -15,6 +15,7 @@ import filterIcon from '@/assets/icons/filter.svg';
 import linkIcon from '@/assets/icons/link.svg';
 import refreshIcon from '@/assets/icons/refresh.svg';
 import searchIcon from '@/assets/icons/search.svg';
+import settingsIcon from '@/assets/icons/settings.svg';
 import sortingAscendingIcon from '@/assets/icons/sorting-ascending.svg';
 import sortingDescendingIcon from '@/assets/icons/sorting-descending.svg';
 import usersIcon from '@/assets/icons/users.svg';
@@ -28,6 +29,7 @@ const ICONS = {
   link: linkIcon,
   refresh: refreshIcon,
   search: searchIcon,
+  settings: settingsIcon,
   'sorting-ascending': sortingAscendingIcon,
   'sorting-descending': sortingDescendingIcon,
   users: usersIcon,

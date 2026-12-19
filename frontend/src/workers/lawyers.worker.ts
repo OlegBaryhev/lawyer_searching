@@ -2,6 +2,7 @@ import { orderBy } from 'lodash';
 import { isBooleanFilter, isFilterActive, isMultiselectFilter, isRangeFilter } from '@/utils/filters';
 import type {
   AppliedFilterValue,
+  BestWeights,
   FilterField,
   Lawyer,
   LawyerPrimitive,
@@ -134,6 +135,67 @@ const sortValue = (lawyer: Lawyer, key: string): string | number => {
   return String(value).toLocaleLowerCase('ru-RU');
 };
 
+const numericValue = (lawyer: Lawyer, key: keyof BestWeights): number => {
+  if (key === 'remoteAvailable') {
+    return lawyer.remoteAvailable ? 1 : 0;
+  }
+  const value = lawyer[key];
+  return typeof value === 'number' ? value : 0;
+};
+
+const normalize = (value: number, min: number, max: number, invert: boolean): number => {
+  if (max === min) {
+    return 0.5;
+  }
+  const ratio = (value - min) / (max - min);
+  return invert ? 1 - ratio : ratio;
+};
+
+const localScore = (
+  lawyer: Lawyer,
+  lawyers: Lawyer[],
+  weights: BestWeights,
+  search: string,
+): number => {
+  const keys = Object.keys(weights) as Array<keyof BestWeights>;
+  const invertKeys = new Set<keyof BestWeights>(['casePrice', 'consultationPrice']);
+  let weighted = 0;
+  let totalWeight = 0;
+  keys.forEach((key) => {
+    const weight = weights[key];
+    if (weight <= 0) {
+      return;
+    }
+    const values = lawyers.map((item) => numericValue(item, key));
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    weighted += normalize(numericValue(lawyer, key), min, max, invertKeys.has(key)) * weight;
+    totalWeight += weight;
+  });
+  const quality = totalWeight ? (weighted / totalWeight) * 100 : 0;
+  if (!search) {
+    return quality;
+  }
+  return quality * 0.55 + scoreSearch(lawyer, search) * 0.45;
+};
+
+const combinedScore = (
+  lawyer: Lawyer,
+  lawyers: Lawyer[],
+  weights: BestWeights,
+  search: string,
+  neuralWeight: number,
+  neuralScores: Record<string, number>,
+): number => {
+  const local = localScore(lawyer, lawyers, weights, search);
+  const neural = neuralScores[lawyer.id];
+  if (neuralWeight <= 0 || neural === undefined) {
+    return local;
+  }
+  const mix = Math.min(1, Math.max(0, neuralWeight / 100));
+  return local * (1 - mix) + neural * mix;
+};
+
 const applyQuery = (payload: WorkerRequest): WorkerResponse => {
   const search = payload.search.trim();
   const filtered = payload.lawyers.filter((lawyer) => {
@@ -142,18 +204,19 @@ const applyQuery = (payload: WorkerRequest): WorkerResponse => {
     }
     return payload.filterFields.every((field) => matchesFilter(lawyer, field, payload.filters[field.id]));
   });
-  const ranked = [...filtered].sort((left, right) => scoreSearch(right, search) - scoreSearch(left, search));
-  const topScore = ranked[0] ? scoreSearch(ranked[0], search) : 0;
-  const bestIds = search
-    ? ranked
-      .filter((lawyer) => scoreSearch(lawyer, search) >= topScore - 8)
-      .slice(0, 5)
-      .map((lawyer) => lawyer.id)
-    : [];
-  const items = payload.preferRelevance
-    ? orderBy(filtered, [(lawyer) => scoreSearch(lawyer, search), (lawyer) => lawyer.rating], ['desc', 'desc'])
-    : orderBy(filtered, [(lawyer) => sortValue(lawyer, payload.sortKey)], [payload.sortOrder]);
-  return { items, bestIds };
+  const ranked = orderBy(
+    filtered,
+    [(lawyer) => combinedScore(lawyer, filtered, payload.weights, search, payload.neuralWeight, payload.neuralScores)],
+    ['desc'],
+  );
+  const bestIds = ranked.slice(0, 3).map((lawyer) => lawyer.id);
+  const candidateIds = ranked.slice(0, 12).map((lawyer) => lawyer.id);
+  const items = payload.bestOnly
+    ? ranked.slice(0, 3)
+    : payload.preferRelevance
+      ? orderBy(filtered, [(lawyer) => scoreSearch(lawyer, search), (lawyer) => lawyer.rating], ['desc', 'desc'])
+      : orderBy(filtered, [(lawyer) => sortValue(lawyer, payload.sortKey)], [payload.sortOrder]);
+  return { items, bestIds, candidateIds };
 };
 
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {

@@ -18,6 +18,48 @@
         />
       </label>
 
+      <label class="topbar__best">
+        <input
+          :checked="bestOnly"
+          type="checkbox"
+          @change="onBestOnly"
+        />
+        <span>Лучшие</span>
+      </label>
+
+      <div class="topbar__settings">
+        <button
+          ref="settingsButton"
+          class="topbar__filter topbar__filter--icon"
+          :class="{ 'is-open': settingsOpen }"
+          type="button"
+          title="Настройки важности"
+          aria-label="Настройки важности"
+          @click="$emit('toggle-settings')"
+        >
+          <AppIcon name="settings" />
+        </button>
+        <Teleport to="body">
+          <slot
+            name="settings"
+            :panel-style="settingsPanelStyle"
+          />
+        </Teleport>
+      </div>
+
+      <label class="topbar__neural">
+        <span>Нейросеть</span>
+        <input
+          :value="neuralWeight"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          @input="onNeural"
+        />
+        <strong>{{ neuralWeight }}</strong>
+      </label>
+
       <div class="topbar__filters">
         <button
           ref="filterButton"
@@ -95,25 +137,34 @@ const props = defineProps<{
   visible: number;
   filtersOpen: boolean;
   sortOpen: boolean;
+  settingsOpen: boolean;
   activeFilterCount: number;
   exportDisabled: boolean;
   sortOrder: SortOrder;
+  bestOnly: boolean;
+  neuralWeight: number;
 }>();
 
 const emit = defineEmits<{
   'update:search': [value: string];
+  'update:bestOnly': [value: boolean];
+  'update:neuralWeight': [value: number];
   'toggle-filters': [];
   'toggle-sort': [];
+  'toggle-settings': [];
   'close-filters': [];
   'close-sort': [];
+  'close-settings': [];
   export: [];
 }>();
 
 const root = ref<HTMLElement | null>(null);
 const filterButton = ref<HTMLButtonElement | null>(null);
 const sortButton = ref<HTMLButtonElement | null>(null);
+const settingsButton = ref<HTMLButtonElement | null>(null);
 const filterPanelStyle = ref<Record<string, string>>({});
 const sortPanelStyle = ref<Record<string, string>>({});
+const settingsPanelStyle = ref<Record<string, string>>({});
 
 const placePanel = (button: HTMLButtonElement | null, width: number): Record<string, string> => {
   if (!button) {
@@ -143,6 +194,9 @@ const updatePanelPositions = (): void => {
   if (props.sortOpen) {
     sortPanelStyle.value = placePanel(sortButton.value, 320);
   }
+  if (props.settingsOpen) {
+    settingsPanelStyle.value = placePanel(settingsButton.value, 320);
+  }
   if (root.value) {
     document.documentElement.style.setProperty('--topbar-height', `${root.value.offsetHeight}px`);
   }
@@ -157,12 +211,32 @@ const onSearch = (event: Event): void => {
   emit('update:search', value);
 };
 
+const onBestOnly = (event: Event): void => {
+  const { target } = event;
+  if (!(target instanceof HTMLInputElement)) {
+    return;
+  }
+  emit('update:bestOnly', target.checked);
+};
+
+const onNeural = (event: Event): void => {
+  const { target } = event;
+  if (!(target instanceof HTMLInputElement)) {
+    return;
+  }
+  emit('update:neuralWeight', Number(target.value));
+};
+
 const onPointerDown = (event: PointerEvent): void => {
   const { target } = event;
   if (!(target instanceof Node) || root.value?.contains(target)) {
     return;
   }
-  if (target instanceof Element && (target.closest('.filter-panel') || target.closest('.sort-panel'))) {
+  if (target instanceof Element && (
+    target.closest('.filter-panel')
+    || target.closest('.sort-panel')
+    || target.closest('.best-settings')
+  )) {
     return;
   }
   if (props.filtersOpen) {
@@ -170,6 +244,9 @@ const onPointerDown = (event: PointerEvent): void => {
   }
   if (props.sortOpen) {
     emit('close-sort');
+  }
+  if (props.settingsOpen) {
+    emit('close-settings');
   }
 };
 
@@ -183,9 +260,12 @@ const onKeydown = (event: KeyboardEvent): void => {
   if (props.sortOpen) {
     emit('close-sort');
   }
+  if (props.settingsOpen) {
+    emit('close-settings');
+  }
 };
 
-watch(() => [props.filtersOpen, props.sortOpen], async () => {
+watch(() => [props.filtersOpen, props.sortOpen, props.settingsOpen], async () => {
   await nextTick();
   updatePanelPositions();
 });
