@@ -8,7 +8,18 @@ import type {
   RangeFilter,
 } from '@/types/lawyer';
 
-export const DEFAULT_CITIES = ['Москва', 'Санкт-Петербург', 'Великий Новгород'];
+export const DEFAULT_CITIES = [
+  'Москва',
+  'Санкт-Петербург',
+  'Великий Новгород',
+  'Петрозаводск',
+  'Сыктывкар',
+  'Архангельск',
+  'Вологда',
+  'Калининград',
+  'Мурманск',
+  'Псков',
+];
 
 export const isFilterMode = (value: string | null): value is FilterMode => value === 'include' || value === 'exclude';
 

@@ -11,12 +11,42 @@ from app.moscow_oblast import lookup_oblast_member
 
 
 BASE_URL = "https://harant.ru"
-CATEGORY_URL = f"{BASE_URL}/lawyers/moskva/cat/imushhestvennye-spory/"
 USER_AGENT = "lawyer-searching-hub/1.0"
 CACHE_TTL = 600
-PAGE_LIMIT = 6
-CATALOG_LIMIT = 30
 ACTIVE_STATUSES = {"Действующий", "Возобновлен"}
+CITY_CATALOGS = (
+    {"slug": "moskva", "city": "Москва", "pages": 4, "limit": 16},
+    {"slug": "sankt-peterburg", "city": "Санкт-Петербург", "pages": 1, "limit": 6},
+    {"slug": "veliky-novgorod", "city": "Великий Новгород", "pages": 1, "limit": 6},
+    {"slug": "petrozavodsk", "city": "Петрозаводск", "pages": 1, "limit": 4},
+    {"slug": "syktyvkar", "city": "Сыктывкар", "pages": 1, "limit": 4},
+    {"slug": "arkhangelsk", "city": "Архангельск", "pages": 1, "limit": 4},
+    {"slug": "vologda", "city": "Вологда", "pages": 1, "limit": 4},
+    {"slug": "kaliningrad", "city": "Калининград", "pages": 1, "limit": 4},
+    {"slug": "murmansk", "city": "Мурманск", "pages": 1, "limit": 4},
+    {"slug": "pskov", "city": "Псков", "pages": 1, "limit": 4},
+)
+PREFIX_REGION = {
+    "10": "Республика Карелия",
+    "11": "Республика Коми",
+    "29": "Архангельская область",
+    "35": "Вологодская область",
+    "39": "Калининградская область",
+    "47": "Ленинградская область",
+    "50": "Московская область",
+    "51": "Мурманская область",
+    "53": "Новгородская область",
+    "60": "Псковская область",
+    "77": "Москва",
+    "78": "Санкт-Петербург",
+    "83": "Ненецкий автономный округ",
+}
+PREFIX_REGISTRY = {
+    "50": "https://www.apmo.ru/advokaty-palaty/reestr-advokatov/",
+    "53": "https://apno.fparf.ru/about/lawyers/",
+    "77": "https://www.advokatymoscow.ru/reestr/members/",
+    "78": "https://apspb.ru/reestr/lawyers/",
+}
 TRANSLIT = {
     "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh",
     "з": "z", "и": "i", "й": "j", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o",
@@ -60,10 +90,11 @@ def _normalize(value: str) -> str:
     return value.casefold().replace("ё", "е")
 
 
-def _page_url(page: int) -> str:
+def _page_url(slug: str, page: int) -> str:
+    base = f"{BASE_URL}/lawyers/{slug}/cat/imushhestvennye-spory/"
     if page <= 1:
-        return CATEGORY_URL
-    return f"{CATEGORY_URL}page/{page}/"
+        return base
+    return f"{base}page/{page}/"
 
 
 def _parse_price(value: str) -> int | None:
@@ -177,6 +208,11 @@ def _registry_number(html: str) -> str:
     return match.group(1) if match else ""
 
 
+def _registry_status(html: str) -> str:
+    match = re.search(r"Статус адвоката:</p></dt>\s*<dd>([\s\S]*?)</dd>", html)
+    return _clean(match.group(1)) if match else ""
+
+
 def _meta(html: str, prop: str) -> str:
     match = re.search(rf'itemprop="{prop}" content="([^"]+)"', html)
     return unescape(match.group(1)).strip() if match else ""
@@ -214,6 +250,8 @@ def _parse_profile(url: str, html: str) -> dict[str, object] | None:
     return {
         "fullName": full_name,
         "registryNumber": registry_number,
+        "registryStatus": _registry_status(html),
+        "city": _meta(html, "addressLocality"),
         "profileUrl": url,
         "phone": _meta(html, "telephone"),
         "email": email,
@@ -256,6 +294,7 @@ def _listing_advocates(html: str) -> list[dict[str, object]]:
             continue
         advocates.append({
             "fullName": name,
+            "city": data.get("city") if isinstance(data.get("city"), str) else "",
             "profileUrl": _profile_url(path),
             "experienceYears": data.get("experience") if isinstance(data.get("experience"), int) else None,
             "courtCases": data.get("casesCount") if isinstance(data.get("casesCount"), int) else None,
@@ -282,10 +321,11 @@ def _candidate_urls(full_name: str) -> list[str]:
     slug = _slug(full_name)
     if not slug:
         return []
-    return [
-        f"{BASE_URL}/lawyers/moskva/{slug}/",
-        f"{BASE_URL}/lawyers/moskva/{slug}-2/",
-    ]
+    urls: list[str] = []
+    for city in CITY_CATALOGS:
+        urls.append(f"{BASE_URL}/lawyers/{city['slug']}/{slug}/")
+        urls.append(f"{BASE_URL}/lawyers/{city['slug']}/{slug}-2/")
+    return urls
 
 
 def _confirm_member(profile: dict[str, object]) -> dict[str, str] | None:
@@ -302,7 +342,16 @@ def _confirm_member(profile: dict[str, object]) -> dict[str, str] | None:
         if member is None:
             return None
     else:
-        return None
+        prefix = registry_number.split("/", 1)[0]
+        status = str(profile.get("registryStatus") or "")
+        if prefix not in PREFIX_REGION or status not in ACTIVE_STATUSES or not full_name:
+            return None
+        member = {
+            "fullName": full_name,
+            "registryNumber": registry_number,
+            "formation": "",
+            "status": status,
+        }
     if full_name and _normalize(member["fullName"]) != _normalize(full_name):
         return None
     return member
@@ -310,19 +359,20 @@ def _confirm_member(profile: dict[str, object]) -> dict[str, str] | None:
 
 def _to_lawyer(member: dict[str, str], profile: dict[str, object], formation: dict[str, str] | None) -> dict[str, object]:
     registry_number = member["registryNumber"]
-    oblast = registry_number.startswith("50/")
-    registry_url = (
-        f"https://www.apmo.ru/advokaty-palaty/reestr-advokatov/?q={registry_number.split('/', 1)[-1]}&how=r"
-        if oblast
-        else f"https://www.advokatymoscow.ru/reestr/members/?q%5Bnum%5D={registry_number}"
-    )
+    prefix = registry_number.split("/", 1)[0]
+    if prefix == "50":
+        registry_url = f"https://www.apmo.ru/advokaty-palaty/reestr-advokatov/?q={registry_number.split('/', 1)[-1]}&how=r"
+    elif prefix == "77":
+        registry_url = f"https://www.advokatymoscow.ru/reestr/members/?q%5Bnum%5D={registry_number}"
+    else:
+        registry_url = PREFIX_REGISTRY.get(prefix, str(profile["profileUrl"]))
     phone = str(profile.get("phone") or "") or (formation["phone"] if formation else "")
     email = str(profile.get("email") or "") or (formation["email"] if formation else "")
     address = str(profile.get("address") or "") or (formation["address"] if formation else "")
     education = str(profile.get("education") or "")
     achievements = education or member["formation"]
     return {
-        "id": f"{'apmo' if oblast else 'apm'}-{registry_number.replace('/', '-')}",
+        "id": f"ap-{registry_number.replace('/', '-')}",
         "fullName": member["fullName"],
         "phone": phone,
         "email": email,
@@ -334,8 +384,8 @@ def _to_lawyer(member: dict[str, str], profile: dict[str, object], formation: di
         "achievements": achievements,
         "rating": profile.get("rating"),
         "reviewsCount": profile.get("reviewsCount"),
-        "city": "Москва",
-        "region": "Московская область" if oblast else "Москва",
+        "city": str(profile.get("city") or "Москва"),
+        "region": PREFIX_REGION.get(prefix, str(profile.get("city") or "")),
         "remoteAvailable": profile.get("remoteAvailable"),
         "notes": member["status"],
         "experienceYears": profile.get("experienceYears"),
@@ -368,22 +418,32 @@ def load_harant_property_advocates() -> list[dict[str, object]]:
         return _catalog_cache[1]
     listing: list[dict[str, object]] = []
     seen: set[str] = set()
-    for page in range(1, PAGE_LIMIT + 1):
-        html = _fetch(_page_url(page))
-        if not html:
-            break
-        for item in _listing_advocates(html):
-            url = str(item["profileUrl"])
-            if url in seen:
-                continue
-            seen.add(url)
-            listing.append(item)
-        if len(listing) >= CATALOG_LIMIT * 2:
-            break
-        if f"page/{page + 1}/" not in html:
-            break
+    city_limits: dict[str, int] = {}
+    for city in CITY_CATALOGS:
+        city_limits[str(city["city"])] = int(city["limit"])
+        collected = 0
+        for page in range(1, int(city["pages"]) + 1):
+            html = _fetch(_page_url(str(city["slug"]), page))
+            if not html:
+                break
+            for item in _listing_advocates(html):
+                url = str(item["profileUrl"])
+                if url in seen:
+                    continue
+                seen.add(url)
+                if not item.get("city"):
+                    item["city"] = city["city"]
+                listing.append(item)
+                collected += 1
+                if collected >= int(city["limit"]) * 2:
+                    break
+            if collected >= int(city["limit"]) * 2:
+                break
+            if f"page/{page + 1}/" not in html:
+                break
     profiles: list[dict[str, object]] = []
     failed_profiles = 0
+    listing_city = {str(item["profileUrl"]): str(item.get("city") or "") for item in listing}
     with ThreadPoolExecutor(max_workers=6) as pool:
         for url, profile in zip(
             [str(item["profileUrl"]) for item in listing],
@@ -393,15 +453,21 @@ def load_harant_property_advocates() -> list[dict[str, object]]:
                 failed_profiles += 1
                 continue
             if profile is not None:
+                if not profile.get("city"):
+                    profile["city"] = listing_city.get(url, "")
                 profiles.append(profile)
     lawyers: list[dict[str, object]] = []
+    city_counts: dict[str, int] = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
         for lawyer in pool.map(_build_lawyer, profiles):
             if lawyer is None:
                 continue
+            city = str(lawyer.get("city") or "")
+            limit = city_limits.get(city, 4)
+            if city_counts.get(city, 0) >= limit:
+                continue
+            city_counts[city] = city_counts.get(city, 0) + 1
             lawyers.append(lawyer)
-            if len(lawyers) >= CATALOG_LIMIT:
-                break
     if lawyers and failed_profiles == 0:
         _catalog_cache = (now, lawyers)
     return lawyers
@@ -427,6 +493,8 @@ def _find_profile_for_lawyer(full_name: str, registry_number: str) -> dict[str, 
                 "courtCases": lawyer.get("courtCases"),
                 "education": lawyer.get("education") or "",
                 "remoteAvailable": lawyer.get("remoteAvailable"),
+                "city": lawyer.get("city") or "",
+                "registryStatus": lawyer.get("status") or "",
             }
     for url in _candidate_urls(full_name):
         profile = _load_profile(url)
