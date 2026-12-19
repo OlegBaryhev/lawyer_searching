@@ -1,0 +1,2 @@
+id,fullName,phone,email,sourceUrl,sourcePlatform,casePrice,consultationPrice,specialization,achievements,rating,reviewsCount,city,region,remoteAvailable,notes,experienceYears,courtCases
+lw-csv-001,Тестовый Адвокат CSV,+7 900 000-00-01,csv.lawyer@example-law.ru,https://profiles.example/csv/demo,CSV-источник,50000,2500,Раздел недвижимости,Запись из CSV для проверки загрузчика,4.5,10,Тула,Тульская область,да,Резервный источник данных,8,14

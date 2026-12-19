@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+frontend/auto-imports.d.ts
+frontend/components.d.ts
+frontend/.eslintrc-auto-import.json
