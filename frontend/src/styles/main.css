@@ -11,7 +11,7 @@
   --shadow: 0 16px 40px rgba(28, 40, 52, 0.08);
   --dropdown-shadow: 0px 3px 18px -1px rgba(120, 138, 159, 0.2), 0px 0px 2px 0px rgba(111, 146, 185, 0.25), 0px 2px 2px 0px rgba(46, 62, 80, 0.1);
   --topbar-height: 148px;
-  font-family: Manrope, sans-serif;
+  font-family: Roboto, sans-serif;
   color: var(--ink);
   background: var(--paper);
 }
@@ -89,7 +89,7 @@ a {
 .filter-panel h2,
 .sort-panel h2 {
   margin: 2px 0 12px;
-  font-family: "Source Serif 4", serif;
+  font-family: Roboto, sans-serif;
 }
 
 .topbar__title h1 {
@@ -107,9 +107,11 @@ a {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 auto;
-  min-width: 220px;
-  padding: 0 14px;
+  flex: 0 0 280px;
+  width: 280px;
+  max-width: 280px;
+  height: 40px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card);
@@ -120,17 +122,16 @@ a {
   width: 100%;
   border: 0;
   outline: none;
-  padding: 12px 0;
+  padding: 0;
   background: transparent;
   color: var(--ink);
 }
 
-.topbar__best,
-.topbar__neural {
+.topbar__best {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 46px;
+  height: 40px;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -140,23 +141,13 @@ a {
 }
 
 .topbar__best input,
-.topbar__neural input,
 .best-settings__field input {
   accent-color: var(--accent);
 }
 
-.topbar__neural input {
-  width: 110px;
-}
-
-.topbar__neural strong {
-  min-width: 24px;
-  text-align: right;
-}
-
 .topbar__filter--icon {
-  width: 46px;
-  padding: 0;
+  min-width: 46px;
+  padding: 0 10px;
   justify-content: center;
 }
 
@@ -179,7 +170,7 @@ a {
 }
 
 .topbar__filter {
-  height: 46px;
+  height: 40px;
   padding: 0 14px;
   border-radius: 14px;
   background: var(--card);
@@ -294,7 +285,7 @@ a {
 
 .best-settings__head h2 {
   margin: 0 0 12px;
-  font-family: "Source Serif 4", serif;
+  font-family: Roboto, sans-serif;
 }
 
 .best-settings__field {
@@ -554,15 +545,25 @@ a {
   color: var(--ink-soft);
 }
 
-.best-hint {
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: var(--best);
+.best-hint,
+.status {
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
   color: var(--ink);
 }
 
+.best-hint {
+  background: var(--best);
+  border-color: #e4d0a4;
+}
+
 .status--error {
+  background: #f8ece8;
+  border-color: #e2b7ab;
   color: var(--accent);
+  font-weight: 500;
 }
 
 .lawyer-table {
@@ -706,7 +707,6 @@ a {
 
   .topbar__search,
   .topbar__best,
-  .topbar__neural,
   .topbar__filters,
   .topbar__sort,
   .topbar__counts,
@@ -714,9 +714,9 @@ a {
     width: 100%;
   }
 
-  .topbar__neural input {
-    flex: 1 1 auto;
-    width: auto;
+  .topbar__search {
+    max-width: none;
+    flex: 1 1 100%;
   }
 
   .button--icon {

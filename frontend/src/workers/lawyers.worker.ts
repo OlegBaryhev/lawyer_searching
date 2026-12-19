@@ -1,4 +1,5 @@
 import { orderBy } from 'lodash';
+import { DEFAULT_BEST_WEIGHTS } from '@/utils/best';
 import { isBooleanFilter, isFilterActive, isMultiselectFilter, isRangeFilter } from '@/utils/filters';
 import type {
   AppliedFilterValue,
@@ -115,7 +116,7 @@ const scoreSearch = (lawyer: Lawyer, search: string): number => {
   } else if (lawyer.sourcePlatform.toLocaleLowerCase('ru-RU').includes(needle)) {
     score = 25;
   }
-  return score + Math.round(lawyer.rating);
+  return score + Math.round(lawyer.rating ?? 0);
 };
 
 const sortValue = (lawyer: Lawyer, key: string): string | number => {
@@ -198,6 +199,9 @@ const combinedScore = (
 
 const applyQuery = (payload: WorkerRequest): WorkerResponse => {
   const search = payload.search.trim();
+  const weights = payload.weights ?? DEFAULT_BEST_WEIGHTS;
+  const neuralWeight = payload.neuralWeight ?? 0;
+  const neuralScores = payload.neuralScores ?? {};
   const filtered = payload.lawyers.filter((lawyer) => {
     if (!matchesSearch(lawyer, search)) {
       return false;
@@ -206,10 +210,11 @@ const applyQuery = (payload: WorkerRequest): WorkerResponse => {
   });
   const ranked = orderBy(
     filtered,
-    [(lawyer) => combinedScore(lawyer, filtered, payload.weights, search, payload.neuralWeight, payload.neuralScores)],
+    [(lawyer) => combinedScore(lawyer, filtered, weights, search, neuralWeight, neuralScores)],
     ['desc'],
   );
-  const bestIds = ranked.slice(0, 3).map((lawyer) => lawyer.id);
+  const hasRating = payload.lawyers.some((lawyer) => typeof lawyer.rating === 'number');
+  const bestIds = hasRating ? ranked.slice(0, 3).map((lawyer) => lawyer.id) : [];
   const candidateIds = ranked.slice(0, 12).map((lawyer) => lawyer.id);
   const items = payload.bestOnly
     ? ranked.slice(0, 3)

@@ -45,8 +45,8 @@ export const useLawyers = () => {
   const columns = ref<ColumnField[]>([]);
   const appliedFilters = ref<AppliedFilters>({});
   const search = ref('');
-  const sortKey = ref('rating');
-  const sortOrder = ref<SortOrder>('desc');
+  const sortKey = ref('fullName');
+  const sortOrder = ref<SortOrder>('asc');
   const sortTouched = ref(false);
   const bestIds = ref<string[]>([]);
   const candidateIds = ref<string[]>([]);
@@ -135,14 +135,23 @@ export const useLawyers = () => {
     error.value = 'Не удалось обработать список адвокатов';
   };
 
+  const loadCatalog = async (query: string): Promise<void> => {
+    const lawyersResponse = await getLawyers(query);
+    lawyers.value = lawyersResponse.items;
+    if (!filterFields.value.length) {
+      const filtersResponse = await getFilters();
+      filterFields.value = filtersResponse.filters;
+      columns.value = filtersResponse.columns;
+    }
+  };
+
   const load = async (): Promise<void> => {
     loading.value = true;
     error.value = '';
     try {
-      const [lawyersResponse, filtersResponse] = await Promise.all([getLawyers(), getFilters()]);
-      lawyers.value = lawyersResponse.items;
-      filterFields.value = filtersResponse.filters;
-      columns.value = filtersResponse.columns;
+      const params = readSearchParams();
+      search.value = params.get('search') ?? '';
+      await loadCatalog(search.value);
       applyUrlState();
       urlReady.value = true;
       syncUrl();
@@ -154,13 +163,29 @@ export const useLawyers = () => {
     }
   };
 
+  const reloadSearch = debounce(async () => {
+    if (!urlReady.value) {
+      return;
+    }
+    loading.value = true;
+    error.value = '';
+    try {
+      await loadCatalog(search.value);
+      runWorker();
+    } catch {
+      error.value = 'Не удалось загрузить данные. Проверьте, что backend запущен.';
+    } finally {
+      loading.value = false;
+    }
+  }, 350);
+
   const applyUrlState = (): void => {
     const params = readSearchParams();
     const sorting = sortFromParams(params);
     search.value = params.get('search') ?? '';
     sortKey.value = sorting.sortKey;
     sortOrder.value = sorting.sortOrder;
-    sortTouched.value = !params.get('search') && Boolean(params.get('sort') || params.get('order'));
+    sortTouched.value = Boolean(params.get('sort') || params.get('order'));
     bestOnly.value = params.get('best') === '1';
     neuralWeight.value = Math.min(100, Math.max(0, Number(params.get('neural') ?? 0) || 0));
     if (!hasFilterParams(params) && params.get('cityMode') !== 'include') {
@@ -218,9 +243,10 @@ export const useLawyers = () => {
 
   watch(search, (value) => {
     if (!value.trim() && !sortTouched.value) {
-      sortKey.value = 'rating';
-      sortOrder.value = 'desc';
+      sortKey.value = 'fullName';
+      sortOrder.value = 'asc';
     }
+    reloadSearch();
   });
 
   watch([search, appliedFilters, sortKey, sortOrder, sortTouched, bestOnly, weights], () => {
@@ -255,6 +281,7 @@ export const useLawyers = () => {
   onBeforeUnmount(() => {
     window.removeEventListener('popstate', onPopState);
     runWorkerDebounced.cancel();
+    reloadSearch.cancel();
     requestNeuralOpinionDebounced.cancel();
     worker.terminate();
   });

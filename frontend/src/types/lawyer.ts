@@ -15,15 +15,15 @@ export interface Lawyer {
   email: string;
   sourceUrl: string;
   sourcePlatform: string;
-  casePrice: number;
-  consultationPrice: number;
+  casePrice: number | null;
+  consultationPrice: number | null;
   specialization: string[];
   achievements: string;
-  rating: number;
-  reviewsCount: number;
+  rating: number | null;
+  reviewsCount: number | null;
   city: string;
   region: string;
-  remoteAvailable: boolean;
+  remoteAvailable: boolean | null;
   notes: string;
   experienceYears: number | null;
   courtCases: number | null;
@@ -103,16 +103,16 @@ export interface BestWeights {
 export interface AiLawyerInput {
   id: string;
   fullName: string;
-  rating: number;
-  reviewsCount: number;
+  rating: number | null;
+  reviewsCount: number | null;
   experienceYears: number | null;
   courtCases: number | null;
-  casePrice: number;
-  consultationPrice: number;
+  casePrice: number | null;
+  consultationPrice: number | null;
   specialization: string[];
   achievements: string;
   city: string;
-  remoteAvailable: boolean;
+  remoteAvailable: boolean | null;
   notes: string;
 }
 

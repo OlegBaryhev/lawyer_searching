@@ -14,7 +14,10 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   return response.json() as Promise<T>;
 };
 
-export const getLawyers = (): Promise<LawyersResponse> => request<LawyersResponse>('/api/lawyers');
+export const getLawyers = (search = ''): Promise<LawyersResponse> => {
+  const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+  return request<LawyersResponse>(`/api/lawyers${query}`);
+};
 
 export const getFilters = (): Promise<FiltersResponse> => request<FiltersResponse>('/api/filters');
 

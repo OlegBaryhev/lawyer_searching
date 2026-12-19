@@ -15,9 +15,9 @@
       >
         <h3>{{ lawyer.fullName }}</h3>
         <p>{{ lawyer.city }}, {{ lawyer.region }}</p>
-        <p>Дело: {{ formatMoney(lawyer.casePrice) }}</p>
-        <p>Консультация: {{ formatMoney(lawyer.consultationPrice) }}</p>
-        <p>Рейтинг: {{ lawyer.rating.toFixed(1) }} · {{ lawyer.reviewsCount }} отзывов</p>
+        <p>Дело: {{ lawyer.casePrice === null ? '—' : formatMoney(lawyer.casePrice) }}</p>
+        <p>Консультация: {{ lawyer.consultationPrice === null ? '—' : formatMoney(lawyer.consultationPrice) }}</p>
+        <p>Рейтинг: {{ lawyer.rating === null ? '—' : lawyer.rating.toFixed(1) }} · {{ lawyer.reviewsCount ?? '—' }} отзывов</p>
         <p>{{ lawyer.specialization.join(', ') }}</p>
         <a
           :href="lawyer.sourceUrl"

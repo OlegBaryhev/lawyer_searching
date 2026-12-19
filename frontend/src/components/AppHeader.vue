@@ -13,7 +13,7 @@
         <input
           :value="search"
           type="search"
-          placeholder="Поиск по ФИО, городу, специализации, достижениям"
+          placeholder="ФИО или номер в реестре"
           @input="onSearch"
         />
       </label>
@@ -38,6 +38,10 @@
           @click="$emit('toggle-settings')"
         >
           <AppIcon name="settings" />
+          <span
+            v-if="neuralWeight"
+            class="topbar__badge"
+          >{{ neuralWeight }}</span>
         </button>
         <Teleport to="body">
           <slot
@@ -46,19 +50,6 @@
           />
         </Teleport>
       </div>
-
-      <label class="topbar__neural">
-        <span>Нейросеть</span>
-        <input
-          :value="neuralWeight"
-          type="range"
-          min="0"
-          max="100"
-          step="1"
-          @input="onNeural"
-        />
-        <strong>{{ neuralWeight }}</strong>
-      </label>
 
       <div class="topbar__filters">
         <button
@@ -148,7 +139,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:search': [value: string];
   'update:bestOnly': [value: boolean];
-  'update:neuralWeight': [value: number];
   'toggle-filters': [];
   'toggle-sort': [];
   'toggle-settings': [];
@@ -217,14 +207,6 @@ const onBestOnly = (event: Event): void => {
     return;
   }
   emit('update:bestOnly', target.checked);
-};
-
-const onNeural = (event: Event): void => {
-  const { target } = event;
-  if (!(target instanceof HTMLInputElement)) {
-    return;
-  }
-  emit('update:neuralWeight', Number(target.value));
 };
 
 const onPointerDown = (event: PointerEvent): void => {

@@ -95,7 +95,10 @@ def _call_provider(url: str, model: str, prompt: str) -> tuple[str, str]:
     request = urllib.request.Request(
         url,
         data=body,
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "lawyer-searching-hub/1.0",
+        },
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=45) as response:
@@ -116,43 +119,42 @@ def request_ai_opinion(payload: AiOpinionRequest) -> AiOpinionResponse:
         return cached
 
     last_error: Exception | None = None
-    content = ""
-    used_model = PROVIDERS[0][1]
+    failures: list[str] = []
+    allowed_ids = {lawyer.id for lawyer in payload.lawyers}
     for url, model in PROVIDERS:
         try:
             content, used_model = _call_provider(url, model, prompt)
-            break
+            parsed = _extract_json(content)
+            scores_raw = parsed.get("scores")
+            if not isinstance(scores_raw, list):
+                raise ValueError("Neural response has no scores")
+            scores: list[AiScore] = []
+            for item in scores_raw:
+                if not isinstance(item, dict):
+                    continue
+                lawyer_id = item.get("id")
+                score = item.get("score")
+                reason = item.get("reason")
+                if not isinstance(lawyer_id, str) or lawyer_id not in allowed_ids:
+                    continue
+                if not isinstance(score, (int, float)):
+                    continue
+                scores.append(AiScore(
+                    id=lawyer_id,
+                    score=max(0, min(100, float(score))),
+                    reason=reason if isinstance(reason, str) else "",
+                ))
+            if not scores:
+                raise ValueError("Neural response has no usable scores")
+            result = AiOpinionResponse(scores=scores, model=used_model)
+            _CACHE[prompt] = result
+            return result
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as error:
             last_error = error
-    if not content:
-        if isinstance(last_error, urllib.error.HTTPError):
-            raise RuntimeError(f"Neural API error: {last_error.code}") from last_error
-        raise RuntimeError("Neural API is unavailable") from last_error
-
-    parsed = _extract_json(content)
-    scores_raw = parsed.get("scores")
-    if not isinstance(scores_raw, list):
-        raise ValueError("Neural response has no scores")
-
-    allowed_ids = {lawyer.id for lawyer in payload.lawyers}
-    scores: list[AiScore] = []
-    for item in scores_raw:
-        if not isinstance(item, dict):
-            continue
-        lawyer_id = item.get("id")
-        score = item.get("score")
-        reason = item.get("reason")
-        if not isinstance(lawyer_id, str) or lawyer_id not in allowed_ids:
-            continue
-        if not isinstance(score, (int, float)):
-            continue
-        scores.append(AiScore(
-            id=lawyer_id,
-            score=max(0, min(100, float(score))),
-            reason=reason if isinstance(reason, str) else "",
-        ))
-    if not scores:
-        raise ValueError("Neural response has no usable scores")
-    result = AiOpinionResponse(scores=scores, model=used_model)
-    _CACHE[prompt] = result
-    return result
+            if isinstance(error, urllib.error.HTTPError):
+                failures.append(f"{model}:{error.code}")
+            else:
+                failures.append(f"{model}:{error}")
+    if isinstance(last_error, urllib.error.HTTPError):
+        raise RuntimeError(f"Neural API error: {', '.join(failures)}") from last_error
+    raise RuntimeError(f"Neural API is unavailable: {', '.join(failures)}") from last_error

@@ -6,7 +6,6 @@
     <AppHeader
       v-model:search="search"
       v-model:best-only="bestOnly"
-      v-model:neural-weight="neuralWeight"
       :total="lawyers.length"
       :visible="visibleLawyers.length"
       :filters-open="filtersOpen"
@@ -15,6 +14,7 @@
       :active-filter-count="activeFilterCount"
       :export-disabled="!visibleLawyers.length"
       :sort-order="sortOrder"
+      :neural-weight="neuralWeight"
       @toggle-filters="toggleFilters"
       @toggle-sort="toggleSortPanel"
       @toggle-settings="toggleSettings"
@@ -47,6 +47,7 @@
         <BestSettingsPanel
           v-if="settingsOpen"
           v-model="weights"
+          v-model:neural-weight="neuralWeight"
           :panel-style="panelStyle"
         />
       </template>

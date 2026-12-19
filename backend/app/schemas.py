@@ -8,19 +8,19 @@ class Lawyer(BaseModel):
 
     id: str
     fullName: str
-    phone: str
-    email: str
+    phone: str = ""
+    email: str = ""
     sourceUrl: str
     sourcePlatform: str
-    casePrice: float
-    consultationPrice: float
-    specialization: list[str]
-    achievements: str
-    rating: float
-    reviewsCount: int
+    casePrice: float | None = None
+    consultationPrice: float | None = None
+    specialization: list[str] = Field(default_factory=list)
+    achievements: str = ""
+    rating: float | None = None
+    reviewsCount: int | None = None
     city: str
     region: str
-    remoteAvailable: bool
+    remoteAvailable: bool | None = None
     notes: str = ""
     experienceYears: int | None = None
     courtCases: int | None = None
@@ -81,16 +81,16 @@ class LawyerQuery(BaseModel):
 class AiLawyerInput(BaseModel):
     id: str
     fullName: str
-    rating: float
-    reviewsCount: int
+    rating: float | None = None
+    reviewsCount: int | None = None
     experienceYears: int | None = None
     courtCases: int | None = None
-    casePrice: float
-    consultationPrice: float
+    casePrice: float | None = None
+    consultationPrice: float | None = None
     specialization: list[str]
     achievements: str
     city: str
-    remoteAvailable: bool
+    remoteAvailable: bool | None = None
     notes: str = ""
 
 

@@ -123,6 +123,6 @@ export const hasFilterParams = (params: URLSearchParams): boolean => [...params.
 ));
 
 export const sortFromParams = (params: URLSearchParams): { sortKey: string; sortOrder: SortOrder } => ({
-  sortKey: params.get('sort') || 'rating',
+  sortKey: params.get('sort') || 'fullName',
   sortOrder: params.get('order') === 'asc' ? 'asc' : 'desc',
 });

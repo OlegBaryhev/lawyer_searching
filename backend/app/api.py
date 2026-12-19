@@ -47,7 +47,7 @@ def list_lawyers(
         experienceYearsMin=experienceYearsMin,
         experienceYearsMax=experienceYearsMax,
     )
-    items = filter_lawyers(get_lawyers(), query)
+    items = filter_lawyers(get_lawyers(search), query)
     return LawyersResponse(items=items, total=len(items))
 
 

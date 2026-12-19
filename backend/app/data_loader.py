@@ -3,6 +3,9 @@ import json
 from pathlib import Path
 from typing import Protocol
 
+from app.harant import enrich_moscow_lawyers, load_harant_property_advocates
+from app.moscow_bar import load_moscow_lawyers
+from app.moscow_oblast import load_oblast_lawyers
 from app.schemas import Lawyer
 
 
@@ -84,7 +87,7 @@ def normalize_record(raw: dict[str, object]) -> dict[str, object]:
         if key in LIST_FIELDS:
             record[key] = _to_list(value)
         elif key in BOOL_FIELDS:
-            record[key] = _to_bool(value)
+            record[key] = None if value is None or value == "" else _to_bool(value)
         elif key in NUMBER_FIELDS:
             record[key] = _to_number(value)
         elif key in KNOWN_FIELDS:
@@ -122,18 +125,32 @@ class CsvFileSource:
             return [normalize_record(dict(row)) for row in reader]
 
 
-class PlatformApiSource:
-    def __init__(self, platform: str, endpoint: str) -> None:
-        self.platform = platform
-        self.endpoint = endpoint
+def _merge_records(groups: list[list[dict[str, object]]]) -> list[dict[str, object]]:
+    merged: list[dict[str, object]] = []
+    seen: set[str] = set()
+    for group in groups:
+        for item in group:
+            key = str(item.get("registryNumber") or item.get("id") or "")
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            merged.append(item)
+    return merged
 
-    def fetch(self) -> list[dict[str, object]]:
-        return []
 
-
-def load_lawyers() -> list[Lawyer]:
-    sources: list[LawyerSource] = [JsonFileSource(JSON_PATH)]
-    records = sources[0].fetch()
-    if not records:
-        records = CsvFileSource(CSV_PATH).fetch()
+def load_lawyers(search: str | None = None) -> list[Lawyer]:
+    query = (search or "").strip()
+    if query:
+        catalog = [
+            item
+            for item in load_harant_property_advocates()
+            if query.casefold() in str(item.get("fullName") or "").casefold()
+            or query.casefold() in str(item.get("registryNumber") or "").casefold()
+        ]
+        moscow = [] if query.startswith("50/") else enrich_moscow_lawyers(load_moscow_lawyers(query))
+        oblast = [] if query.startswith("77/") else enrich_moscow_lawyers(load_oblast_lawyers(query))
+        source = _merge_records([catalog, moscow, oblast])
+    else:
+        source = load_harant_property_advocates() or load_moscow_lawyers()
+    records = [normalize_record(item) for item in source]
     return [Lawyer.model_validate(record) for record in records]

@@ -117,8 +117,8 @@ def _sort_value(lawyer: Lawyer, field: str) -> tuple[int, object]:
     return (0, value)
 
 
-def get_lawyers() -> list[Lawyer]:
-    return load_lawyers()
+def get_lawyers(search: str | None = None) -> list[Lawyer]:
+    return load_lawyers(search)
 
 
 def filter_lawyers(lawyers: list[Lawyer], query: LawyerQuery) -> list[Lawyer]:
@@ -231,10 +231,21 @@ def build_filters(lawyers: list[Lawyer]) -> FiltersResponse:
             section=FILTER_SECTIONS["remoteAvailable"],
         ),
     ]
+    extra_labels = {
+        "registryNumber": "Реестровый номер",
+        "status": "Статус",
+        "address": "Адрес",
+        "formation": "Адвокатское образование",
+        "education": "Образование",
+        "registryUrl": "Реестр",
+    }
     extra_keys: list[str] = []
     for lawyer in lawyers:
         for key in (lawyer.model_extra or {}):
             if key not in extra_keys and key not in KNOWN_FIELDS:
                 extra_keys.append(key)
-    columns = [*BASE_COLUMNS, *[ColumnField(key=key, label=key, kind="text") for key in extra_keys]]
+    columns = [
+        *BASE_COLUMNS,
+        *[ColumnField(key=key, label=extra_labels.get(key, key), kind="text") for key in extra_keys],
+    ]
     return FiltersResponse(filters=filters, columns=columns)
